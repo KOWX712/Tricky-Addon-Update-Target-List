@@ -17,7 +17,7 @@ sh "$MODPATH/post-fs-data.sh" > /dev/null 2>&1
 sh "$MODPATH/service.sh" > /dev/null 2>&1
 
 # Hide module from APatch, KernelSU, KSUWebUIStandalone, MMRL
-if [ "$RUNTIME" != "$TEES" ]; then  # Don't hide module in TEESimulator
+if [ ! -d "$RUNTIME/webroot" ]; then # Don't hide module in runtime that has built-in webui
     nohup sh -c "
     count=0
     while kill -0 $PPID 2>/dev/null; do

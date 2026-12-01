@@ -36,7 +36,7 @@ export class UpdateManager {
   }
 
   async showModule(show: boolean): Promise<void> {
-    if (this.#config.isModuleVisible) return
+    if (await this.#config.isModuleVisible) return
     try {
       const basePath = await this.#cli.getBasePath()
       if (show) {

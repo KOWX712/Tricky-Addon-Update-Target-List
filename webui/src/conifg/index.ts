@@ -17,9 +17,9 @@ function createConfig(tsInfo: Record<string, string>): Config {
     case modId === TEES_MOD_ID:
       return new ConfigTeeSimulator()     // Tee Simulator
     case ConfigIni.support(versionCode):
-      return new ConfigIni()              // config.ini
+      return new ConfigIni(modId)         // config.ini
     default:
-      return new ConfigLegacy()           // target.txt + security_patch.txt
+      return new ConfigLegacy(modId)      // target.txt + security_patch.txt
   }
 }
 

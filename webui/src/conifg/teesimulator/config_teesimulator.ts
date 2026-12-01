@@ -1,4 +1,5 @@
 import { file } from '../../file'
+import { TEES_MOD_ID } from '../../constant'
 import { isDev } from '../../utils/dev'
 import { Config, PolicySchema } from '../config'
 import type { ConfigData, Policy } from '../config'
@@ -60,7 +61,6 @@ export class ConfigTeeSimulator extends Config {
   protected override readonly CONFIG_PATH = '/data/adb/teesim'
   protected readonly CONFIG_FILE = this.CONFIG_PATH + '/config.json'
   protected override readonly perAppConfig: boolean = true
-  protected override readonly moduleVisible: boolean = true
 
   override readonly policySchema: PolicySchema
 
@@ -70,7 +70,7 @@ export class ConfigTeeSimulator extends Config {
   #appliedDefaultPolicy: string | null = null
 
   constructor() {
-    super()
+    super(TEES_MOD_ID)
     this.policySchema = this.#createSchema()
   }
 

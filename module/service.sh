@@ -29,8 +29,8 @@ fi
 # Magisk manager show module even without module.prop
 # Move to a hidden folder to hide from Magisk manager
 hide_module() {
-    # Don't hide module in TEESimulator
-    [ "$RUNTIME" = "$TEES" ] && return
+    # Don't hide module in runtime that has built-in webui
+    [ -d "$RUNTIME/webroot" ] && return
 
     if [ "$MODPATH" != "$HIDE_DIR" ]; then
         rm -rf "$HIDE_DIR"
@@ -68,7 +68,7 @@ done
 sh "$MODPATH/common/get_extra.sh" --xposed >/dev/null 2>&1
 
 # Clean up
-if [ ! "$RUNTIME" = "$TEES" ]; then
+if [ ! -d "$RUNTIME/webroot" ]; then
     # Hide module from APatch, KernelSU, KSUWebUIStandalone, MMRL
     rm -f "$MODPATH/module.prop"
 

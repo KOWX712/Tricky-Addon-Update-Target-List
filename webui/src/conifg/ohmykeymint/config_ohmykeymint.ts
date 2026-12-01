@@ -1,4 +1,5 @@
 import { file } from '../../file'
+import { OMK_MOD_ID } from '../../constant'
 import { isDev } from '../../utils/dev'
 import { Config, PolicySchema } from '../config'
 import type { ConfigData } from '../config'
@@ -70,6 +71,10 @@ export class ConfigOhMyKeyMint extends Config {
 
   #injector: Record<string, unknown> | null = null
   #omkConfig: Record<string, unknown> | null = null
+
+  constructor() {
+    super(OMK_MOD_ID)
+  }
 
   override async read(): Promise<void> {
     if (isDev()) {
