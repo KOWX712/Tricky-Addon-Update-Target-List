@@ -1,13 +1,9 @@
-###########################################
-## This file is NOT a part of Tricky Store
-###########################################
-
 MODPATH="/data/adb/modules/.TA_utl"
 ORG_PATH="$PATH"
 TMP_DIR="$MODPATH/common/tmp"
 APK_PATH="$TMP_DIR/base.apk"
 WX_CACHE="$MODPATH/wx_cache"
-WX_CLS='[A-Za-z0-9._]*/com\.dergoogler\.mmrl\.wx\.ui\.webui\.activity\.NewProcessWebUIActivity'
+WX_CLS='[A-Za-z0-9._]+/(com\.dergoogler\.mmrl\.wx)?\.ui\.webui\.activity\.(Existing|New)ProcessWebUIActivity'
 REPO="KOWX712/KsuWebUIStandalone"
 
 MOD_ID="TA_utl"
@@ -32,18 +28,23 @@ installed() {
 
 launch() {
     echo "- Launching WebUI in $2..."
-    am start -n "$1" \
+    out=$(am start -n "$1" \
         -e id "$ID" \
         -e MOD_ID "$ID" \
         -e MODULE_ID "$ID" \
         -e moduleId "$ID" \
-        -e name "${3:-$ID}"
+        -e name "${3:-$ID}" 2>&1)
+    echo "$out"
+    case "$out" in
+        *Error*|*Exception*) return 1 ;;
+    esac
+    return 0
 }
 
 find_wx() {
     wx=$(cat "$WX_CACHE" 2>/dev/null)
     [ -n "$wx" ] && installed "${wx%%/*}" && return
-    wx=$(dumpsys package r activity 2>/dev/null | grep -om1 "$WX_CLS" || dumpsys package 2>/dev/null | grep -om1 "$WX_CLS")
+    wx=$(dumpsys package r activity 2>/dev/null | grep -oEm1 "$WX_CLS")
     [ -n "$wx" ] || return 1
     echo "$wx" > "$WX_CACHE" 2>/dev/null
 }
@@ -81,21 +82,21 @@ get_webui() {
     echo "- Done."
     rm -f "$APK_PATH"
 
-    launch io.github.a13e300.ksuwebui/.WebUIActivity "KSUWebUIStandalone"
+    launch io.github.a13e300.ksuwebui/.WebUIActivity "KSUWebUIStandalone" || exit 1
 }
 
 if [ -n "$STINGERLAB" ] && [ -n "$STINGERLAB_WEBUI" ]; then
-    launch "$STINGERLAB_WEBUI" "STingerLab-SN" "$ID"
+    launch "$STINGERLAB_WEBUI" "STingerLab-SN" "$ID" || exit 1
 elif installed scorpion.stingerlab.sn; then
-    launch scorpion.stingerlab.sn/scorpion.stingerlab.sn.WebUIActivity "STingerLab-SN" "$ID"
+    launch scorpion.stingerlab.sn/scorpion.stingerlab.sn.WebUIActivity "STingerLab-SN" "$ID" || exit 1
 elif installed scorpion.ksuwebui.sn; then
-    launch scorpion.ksuwebui.sn/.WebUIActivity "KsuWebUI-SN"
+    launch scorpion.ksuwebui.sn/.WebUIActivity "KsuWebUI-SN" || exit 1
 elif installed io.github.a13e300.ksuwebui; then
-    launch io.github.a13e300.ksuwebui/.WebUIActivity "KSUWebUIStandalone"
+    launch io.github.a13e300.ksuwebui/.WebUIActivity "KSUWebUIStandalone" || exit 1
 elif find_wx; then
-    launch "$wx" "WebUI X Spoofed"
+    launch "$wx" "WebUI X" || exit 1
 elif installed com.dergoogler.mmrl.wx; then
-    launch com.dergoogler.mmrl.wx/.ui.activity.webui.WebUIActivity "WebUI X"
+    launch com.dergoogler.mmrl.wx/.ui.webui.activity.ExistingProcessWebUIActivity "WebUI X" || exit 1
 else
     echo "! No WebUI app found"
     get_webui
