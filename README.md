@@ -27,7 +27,7 @@ Install any of the following:
 ### Magisk
 
 - Action button to open WebUI
-- Support [KSUWebUIStandalone](https://github.com/KOWX712/KsuWebUIStandalone) and [WebUI X](https://github.com/MMRLApp/WebUI-X-Portable)
+- Supported [KSUWebUIStandalone](https://github.com/KOWX712/KsuWebUIStandalone) | [WebUI X](https://github.com/MMRLApp/WebUI-X-Portable) | [STingerLab-SN](https://github.com/dnascorpionofficial/STingerLab-SN) | [KsuWebUI-SN](https://github.com/dnascorpionofficial/KsuWebUI-SN)
 - Automatic KSUWebUIStandalone install if none of them are installed.
 
 ## Features
