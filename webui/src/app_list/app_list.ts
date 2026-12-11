@@ -29,6 +29,10 @@ function stripSuffix(pkg: string): string {
   return pkg.endsWith('!') || pkg.endsWith('?') ? pkg.slice(0, -1) : pkg
 }
 
+function escapeHtml(str: string): string {
+  return str.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+}
+
 export class AppList {
   #entries: AppEntry[] = []
   #config: Config
@@ -303,26 +307,28 @@ export class AppList {
       else if (mode === 'hack') modeClass = ' checkbox-checked-hack'
     }
     const checkedAttr = targeted ? 'checked' : ''
+    const appName = escapeHtml(entry.appName)
+    const packageName = escapeHtml(entry.packageName)
 
     const wrapper = document.createElement('div')
     wrapper.innerHTML = /* html */ `
       <div class="card-box">
-        <div class="card card-alpha content${selectedClass}" data-package="${entry.packageName}">
+        <div class="card card-alpha content${selectedClass}" data-package="${packageName}">
           <md-ripple></md-ripple>
-          <label class="name" for="checkbox-${entry.packageName}">
+          <label class="name" for="checkbox-${packageName}">
             <div class="app-icon-container">
-              <div class="loader" data-package="${entry.packageName}"></div>
-              <img class="app-icon" data-package="${entry.packageName}" alt="${entry.appName}" draggable="false" />
-              <div class="app-icon-fallback" data-package="${entry.packageName}">
+              <div class="loader" data-package="${packageName}"></div>
+              <img class="app-icon" data-package="${packageName}" alt="${appName}" draggable="false" />
+              <div class="app-icon-fallback" data-package="${packageName}">
                 <svg viewBox="0 -960 960 960" xmlns="http://www.w3.org/2000/svg"><path d="M40-240q9-107 65.5-197T256-580l-74-128q-6-9-3-19t13-15q8-5 18-2t16 12l74 128q86-36 180-36t180 36l74-128q6-9 16-12t18 2q10 5 13 15t-3 19l-74 128q94 53 150.5 143T920-240H40Zm275.5-124.5Q330-379 330-400t-14.5-35.5Q301-450 280-450t-35.5 14.5Q230-421 230-400t14.5 35.5Q259-350 280-350t35.5-14.5Zm400 0Q730-379 730-400t-14.5-35.5Q701-450 680-450t-35.5 14.5Q630-421 630-400t14.5 35.5Q659-350 680-350t35.5-14.5Z"/></svg>
               </div>
             </div>
             <div class="app-info">
-              <div class="app-name">${entry.appName}</div>
-              <div class="package-name">${entry.packageName}</div>
+              <div class="app-name">${appName}</div>
+              <div class="package-name">${packageName}</div>
             </div>
           </label>
-          <md-checkbox class="checkbox${modeClass}" id="checkbox-${entry.packageName}" touch-target="wrapper" ${checkedAttr}></md-checkbox>
+          <md-checkbox class="checkbox${modeClass}" id="checkbox-${packageName}" touch-target="wrapper" ${checkedAttr}></md-checkbox>
         </div>
       </div>`
     return wrapper.firstElementChild as HTMLElement
@@ -494,7 +500,7 @@ export class AppList {
 
     const appNameDisplay = document.getElementById('custom-policy-dialog-appname')!
     const appName = card.querySelector('.app-name')?.textContent ?? pkg
-    appNameDisplay.innerHTML = `${appName}<br>${pkg}`
+    appNameDisplay.replaceChildren(appName, document.createElement('br'), pkg)
 
     const section = this.#config.get(pkg)
     const hasPolicy = typeof section === 'object' && !Array.isArray(section)
