@@ -58,8 +58,7 @@ export class PolicyEditor {
       if (!field) continue
       const textMeta = meta as TextFieldMeta
       field.oninput = () => {
-        const val = field.value.trim().toLowerCase()
-        field.value = val
+        const val = field.value.trim()
         const result = textMeta.validate(val)
         if (result === true) {
           field.error = false
