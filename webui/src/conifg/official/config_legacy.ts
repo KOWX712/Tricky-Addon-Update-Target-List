@@ -18,6 +18,13 @@ function stripDay(value: string): string {
   return /^\d{8}$/.test(value) ? value.slice(0, 6) : value
 }
 
+// Per-app [package.name] sections come after the global lines, the policy only covers the latter
+function splitSecurityPatch(raw: string): { global: string, sections: string } {
+  const idx = raw.search(/^[ \t]*\[/m)
+  if (idx === -1) return { global: raw, sections: '' }
+  return { global: raw.slice(0, idx), sections: raw.slice(idx).trimEnd() }
+}
+
 function parseSecurityPatch(raw: string): Policy | null {
   const policy: Policy = {}
   for (const line of raw.split('\n')) {
@@ -132,10 +139,14 @@ export class ConfigLegacy extends Config {
 
   protected override readonly perAppConfig: boolean = true
 
+  #appliedDefaultPolicy: Policy | undefined
+  #securityPatchSections = ''
+
   override readonly policySchema: PolicySchema = LEGACY_POLICY_SCHEMA
 
   override async read(): Promise<void> {
     const data: ConfigData = {}
+    this.#securityPatchSections = ''
 
     if (isDev()) {
       data.default_policy = { os_patch: 'no', vendor_patch: 'no', boot_patch: 'no' }
@@ -154,7 +165,9 @@ export class ConfigLegacy extends Config {
 
       try {
         const spRaw = await file.read(this.SECURITY_PATCH_FILE)
-        const policy = parseSecurityPatch(spRaw)
+        const { global, sections } = splitSecurityPatch(spRaw)
+        this.#securityPatchSections = sections
+        const policy = parseSecurityPatch(global)
         if (policy) data.default_policy = policy
       } catch {
         // security_patch.txt missing — leave default_policy unset
@@ -172,6 +185,7 @@ export class ConfigLegacy extends Config {
       if (appMode) data[entry.replace(/[!?]$/, '')] = { app_mode: appMode }
     }
 
+    this.#appliedDefaultPolicy = data.default_policy
     this.set(data)
   }
 
@@ -194,12 +208,17 @@ export class ConfigLegacy extends Config {
       writeTasks.push(file.write(this.CONFIG_FILE, serializeTarget(data.target)))
     }
 
-    if (data.default_policy && !isNoOpPolicy(data.default_policy)) {
-      writeTasks.push(file.write(this.SECURITY_PATCH_FILE, serializeSecurityPatch(data.default_policy)))
-    } else {
-      writeTasks.push(file.delete(this.SECURITY_PATCH_FILE))
+    // PIF modules manage security_patch.txt too, only touch it when the default policy dialog set a new policy
+    const policy = data.default_policy
+    if (policy !== this.#appliedDefaultPolicy) {
+      const global = policy && !isNoOpPolicy(policy) ? serializeSecurityPatch(policy) : ''
+      const content = [global, this.#securityPatchSections].filter(Boolean).join('\n\n')
+      writeTasks.push(content
+        ? file.write(this.SECURITY_PATCH_FILE, content)
+        : file.delete(this.SECURITY_PATCH_FILE))
     }
 
     await Promise.all(writeTasks)
+    this.#appliedDefaultPolicy = policy
   }
 }
