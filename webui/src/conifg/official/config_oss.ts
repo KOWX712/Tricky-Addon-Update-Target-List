@@ -4,7 +4,27 @@ import type { ConfigData, Policy } from '../config'
 import { APP_MODE_FIELD, ConfigLegacy, stripComment } from './config_legacy'
 
 const SECTION_REGEX = /^\[([A-Za-z0-9_.-]+)\]$/
-const PATCH_LEVEL_PATTERN = /^(?:device_default|prop|no|(?:\d{4}|YYYY)-(?:0[1-9]|1[0-2]|MM)(?:-(?:0[1-9]|[12]\d|3[01]|DD))?|(?:\d{4}|YYYY)(?:0[1-9]|1[0-2]|MM)(?:0[1-9]|[12]\d|3[01]|DD)?)$/i
+const OSS_DATE_PATTERN = /^(?:(?:\d{4}|YYYY)-(?:0[1-9]|1[0-2]|MM)(?:-(?:0[1-9]|[12]\d|3[01]|DD))?|(?:\d{4}|YYYY)(?:0[1-9]|1[0-2]|MM)(?:0[1-9]|[12]\d|3[01]|DD)?)$/i
+const OSS_KEYWORD_PATTERN = /^(?:device_default|prop|no)$/i
+const isValidOssPatch = (v: string): boolean => OSS_KEYWORD_PATTERN.test(v) || OSS_DATE_PATTERN.test(v)
+
+function stripOssDay(value: string): string {
+  if (/^(?:\d{4}|YYYY)-(?:0[1-9]|1[0-2]|MM)-(?:0[1-9]|[12]\d|3[01]|DD)$/i.test(value)) {
+    return value.slice(0, 7)
+  }
+  if (/^(?:\d{4}|YYYY)(?:0[1-9]|1[0-2]|MM)(?:0[1-9]|[12]\d|3[01]|DD)$/i.test(value)) {
+    return value.slice(0, 6)
+  }
+  return value
+}
+
+function getOssAllDate(policy: Policy | undefined): string | null {
+  if (!policy) return null
+  const { os_patch: os, vendor_patch: vendor, boot_patch: boot } = policy
+  if (typeof os !== 'string' || typeof vendor !== 'string' || typeof boot !== 'string') return null
+  if (vendor !== boot || !OSS_DATE_PATTERN.test(vendor)) return null
+  return os === vendor || os === stripOssDay(vendor) ? vendor : null
+}
 
 function parsePatchContext(lines: string[]): Policy | null {
   if (lines.length === 0) return null
@@ -84,9 +104,14 @@ function serializePatchFields(policy: Policy | undefined): string[] {
 function serializeOssSecurityPatch(data: ConfigData): string {
   const blocks: string[] = []
 
-  const globalLines = serializePatchFields(data.default_policy)
-  if (globalLines.length > 0) {
-    blocks.push(globalLines.join('\n'))
+  const globalAll = getOssAllDate(data.default_policy)
+  if (globalAll) {
+    blocks.push(`all=${globalAll}`)
+  } else {
+    const globalLines = serializePatchFields(data.default_policy)
+    if (globalLines.length > 0) {
+      blocks.push(globalLines.join('\n'))
+    }
   }
 
   for (const [pkg, value] of Object.entries(data)) {
@@ -107,21 +132,21 @@ const OSS_POLICY_SCHEMA: PolicySchema = new PolicySchema({
     defaultValue: 'device_default',
     options: ['device_default', 'prop', 'no'],
     placeholder: 'YYYY-MM-DD',
-    validate: (v) => !v || PATCH_LEVEL_PATTERN.test(v) || 'YYYY-MM-DD | device_default | prop | no',
+    validate: (v) => !v || isValidOssPatch(v) || 'YYYY-MM-DD | device_default | prop | no',
   },
   vendor_patch: {
     type: 'text',
     defaultValue: 'device_default',
     options: ['device_default', 'prop', 'no'],
     placeholder: 'YYYY-MM-DD',
-    validate: (v) => !v || PATCH_LEVEL_PATTERN.test(v) || 'YYYY-MM-DD | device_default | prop | no',
+    validate: (v) => !v || isValidOssPatch(v) || 'YYYY-MM-DD | device_default | prop | no',
   },
   boot_patch: {
     type: 'text',
     defaultValue: 'device_default',
     options: ['device_default', 'prop', 'no'],
     placeholder: 'YYYY-MM-DD',
-    validate: (v) => !v || PATCH_LEVEL_PATTERN.test(v) || 'YYYY-MM-DD | device_default | prop | no',
+    validate: (v) => !v || isValidOssPatch(v) || 'YYYY-MM-DD | device_default | prop | no',
   },
   _today: {
     type: 'button',

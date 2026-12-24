@@ -19,8 +19,17 @@ function parseTarget(raw: string): string[] {
   return targets
 }
 
+const LEGACY_DATE_PATTERN = /^(?:\d{6}|\d{8}|\d{4}-\d{2}(?:-\d{2})?)$/
+
 function stripDay(value: string): string {
   return /^\d{8}$/.test(value) ? value.slice(0, 6) : value
+}
+
+function getAllDate(policy: Policy): string | null {
+  const { os_patch: os, vendor_patch: vendor, boot_patch: boot } = policy
+  if (typeof os !== 'string' || typeof vendor !== 'string' || typeof boot !== 'string') return null
+  if (vendor !== boot || !LEGACY_DATE_PATTERN.test(vendor)) return null
+  return os === vendor || os === stripDay(vendor) ? vendor : null
 }
 
 function parseLegacySecurityPatch(raw: string): Policy | null {
@@ -67,6 +76,9 @@ function isNoOpPolicy(policy: Policy | undefined | null): boolean {
 }
 
 function serializeLegacySecurityPatch(policy: Policy): string {
+  const all = getAllDate(policy)
+  if (all) return `all=${all}`
+
   const lines: string[] = []
   if (policy.os_patch !== undefined) lines.push(`system=${policy.os_patch}`)
   if (policy.boot_patch !== undefined) lines.push(`boot=${policy.boot_patch}`)
