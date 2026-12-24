@@ -2,13 +2,18 @@ import type { MdOutlinedTextField } from '@material/web/all'
 import { file } from '../../file'
 import { isDev } from '../../utils/dev'
 import { Config, PolicySchema } from '../config'
-import type { ConfigData, Policy } from '../config'
+import type { ConfigData, Policy, SelectFieldMeta } from '../config'
+
+export function stripComment(line: string): string {
+  const hashIdx = line.indexOf('#')
+  return (hashIdx >= 0 ? line.slice(0, hashIdx) : line).trim()
+}
 
 function parseTarget(raw: string): string[] {
   const targets: string[] = []
   for (const line of raw.split('\n')) {
-    const trimmed = line.trim()
-    if (trimmed === '' || trimmed.startsWith('#')) continue
+    const trimmed = stripComment(line)
+    if (trimmed === '') continue
     targets.push(trimmed)
   }
   return targets
@@ -18,7 +23,7 @@ function stripDay(value: string): string {
   return /^\d{8}$/.test(value) ? value.slice(0, 6) : value
 }
 
-function parseSecurityPatch(raw: string): Policy | null {
+function parseLegacySecurityPatch(raw: string): Policy | null {
   const policy: Policy = {}
   for (const line of raw.split('\n')) {
     const trimmed = line.trim()
@@ -61,7 +66,7 @@ function isNoOpPolicy(policy: Policy | undefined | null): boolean {
     .every(v => v === undefined || v === 'no')
 }
 
-function serializeSecurityPatch(policy: Policy): string {
+function serializeLegacySecurityPatch(policy: Policy): string {
   const lines: string[] = []
   if (policy.os_patch !== undefined) lines.push(`system=${policy.os_patch}`)
   if (policy.boot_patch !== undefined) lines.push(`boot=${policy.boot_patch}`)
@@ -69,14 +74,16 @@ function serializeSecurityPatch(policy: Policy): string {
   return lines.join('\n')
 }
 
+export const APP_MODE_FIELD: SelectFieldMeta = {
+  type: 'select',
+  label: 'mode_dialog_title',
+  options: ['mode_auto', 'mode_certificate_generating', 'mode_leaf_hack'],
+  defaultValue: 'mode_auto',
+  globalPolicy: false,
+}
+
 const LEGACY_POLICY_SCHEMA: PolicySchema = new PolicySchema({
-  app_mode: {
-    type: 'select',
-    label: 'mode_dialog_title',
-    options: ['mode_auto', 'mode_certificate_generating', 'mode_leaf_hack'],
-    defaultValue: 'mode_auto',
-    globalPolicy: false,
-  },
+  app_mode: APP_MODE_FIELD,
   os_patch: {
     defaultValue: 'no',
     options: ['prop', 'no'],
@@ -134,16 +141,37 @@ export class ConfigLegacy extends Config {
 
   override readonly policySchema: PolicySchema = LEGACY_POLICY_SCHEMA
 
-  override async read(): Promise<void> {
-    const data: ConfigData = {}
-
-    if (isDev()) {
-      data.default_policy = { os_patch: 'no', vendor_patch: 'no', boot_patch: 'no' }
-      data.target = [
+  protected getDevData(): ConfigData {
+    return {
+      default_policy: { os_patch: 'no', vendor_patch: 'no', boot_patch: 'no' },
+      target: [
         'io.github.vvb2060.keyattestation',
         'io.github.vvb2060.mahoshojo?',
         'com.google.android.gms!',
-      ]
+      ],
+    }
+  }
+
+  protected readSecurityPatch(raw: string | null, data: ConfigData): void {
+    if (raw !== null) {
+      const policy = parseLegacySecurityPatch(raw)
+      if (policy) data.default_policy = policy
+    }
+    if (!data.default_policy) {
+      data.default_policy = { os_patch: 'no', vendor_patch: 'no', boot_patch: 'no' }
+    }
+  }
+
+  protected serializeSecurityPatch(data: ConfigData): string | null {
+    if (!data.default_policy || isNoOpPolicy(data.default_policy)) return null
+    return serializeLegacySecurityPatch(data.default_policy)
+  }
+
+  override async read(): Promise<void> {
+    let data: ConfigData = {}
+
+    if (isDev()) {
+      data = this.getDevData()
     } else {
       try {
         const targetRaw = await file.read(this.CONFIG_FILE)
@@ -152,24 +180,21 @@ export class ConfigLegacy extends Config {
         data.target = []
       }
 
-      try {
-        const spRaw = await file.read(this.SECURITY_PATCH_FILE)
-        const policy = parseSecurityPatch(spRaw)
-        if (policy) data.default_policy = policy
-      } catch {
-        // security_patch.txt missing — leave default_policy unset
-      }
-
-      if (!data.default_policy) {
-        data.default_policy = { os_patch: 'no', vendor_patch: 'no', boot_patch: 'no' }
-      }
+      const spRaw = await file.read(this.SECURITY_PATCH_FILE).catch(() => null)
+      this.readSecurityPatch(spRaw, data)
     }
 
     for (const entry of data.target ?? []) {
       const appMode = entry.endsWith('!') ? 'mode_certificate_generating'
         : entry.endsWith('?') ? 'mode_leaf_hack'
         : undefined
-      if (appMode) data[entry.replace(/[!?]$/, '')] = { app_mode: appMode }
+      if (appMode) {
+        const pkg = entry.replace(/[!?]$/, '')
+        const existing = data[pkg]
+        data[pkg] = existing && !Array.isArray(existing)
+          ? { ...existing, app_mode: appMode }
+          : { app_mode: appMode }
+      }
     }
 
     this.set(data)
@@ -179,8 +204,8 @@ export class ConfigLegacy extends Config {
     const data = this.get()
 
     for (const [pkg, value] of Object.entries(data)) {
-      if (pkg === 'target' || pkg === 'default_policy' || Array.isArray(value)) continue
-      const appMode = (value as Policy).app_mode
+      if (pkg === 'target' || pkg === 'default_policy' || !value || Array.isArray(value)) continue
+      const appMode = value.app_mode
       if (typeof appMode !== 'string') continue
       const newValue = appMode === 'mode_certificate_generating' ? `${pkg}!`
         : appMode === 'mode_leaf_hack' ? `${pkg}?`
@@ -194,8 +219,9 @@ export class ConfigLegacy extends Config {
       writeTasks.push(file.write(this.CONFIG_FILE, serializeTarget(data.target)))
     }
 
-    if (data.default_policy && !isNoOpPolicy(data.default_policy)) {
-      writeTasks.push(file.write(this.SECURITY_PATCH_FILE, serializeSecurityPatch(data.default_policy)))
+    const securityPatch = this.serializeSecurityPatch(data)
+    if (securityPatch) {
+      writeTasks.push(file.write(this.SECURITY_PATCH_FILE, securityPatch))
     } else {
       writeTasks.push(file.delete(this.SECURITY_PATCH_FILE))
     }
